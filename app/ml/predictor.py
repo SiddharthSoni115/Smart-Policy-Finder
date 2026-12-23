@@ -88,30 +88,62 @@ def _load_indian_cost_model(resolved_path: str) -> Any:
     return model
 
 
+def _extract_condition_flags(
+    pre_existing_conditions: int | Sequence[str] | None,
+) -> tuple[int, int, int, int]:
+    """Return (ped_count, has_cardiac, has_diabetes, has_renal) from conditions input."""
+    if pre_existing_conditions is None:
+        return 0, 0, 0, 0
+    if isinstance(pre_existing_conditions, int) and not isinstance(pre_existing_conditions, bool):
+        return max(0, pre_existing_conditions), 0, 0, 0
+
+    cleaned = [str(item).strip().lower() for item in pre_existing_conditions if str(item).strip()]
+    joined = " ".join(cleaned)
+    has_cardiac = int(any(kw in joined for kw in ("cardiac", "heart", "coronary", "cad")))
+    has_diabetes = int("diabet" in joined)
+    has_renal = int(any(kw in joined for kw in ("renal", "kidney", "ckd")))
+    return len(cleaned), has_cardiac, has_diabetes, has_renal
+
+
 def predict_5yr_bill(
     age: int,
     city: str,
     pre_existing_conditions: int | Sequence[str] | None = None,
     model_path: str | Path | None = None,
+    *,
+    family_size: int = 1,
+    past_claims_count: int = 0,
+    sum_insured_lakhs: float = 10.0,
+    hospital_tier: str | None = None,
 ) -> float:
     """Predict expected 5-year hospital bill in INR using the LightGBM cost model."""
     resolved = Path(model_path) if model_path is not None else INDIAN_MODEL_PATH
     model = _load_indian_cost_model(str(resolved))
 
-    if pre_existing_conditions is None:
-        ped_count = 0
-    elif isinstance(pre_existing_conditions, int) and not isinstance(pre_existing_conditions, bool):
-        ped_count = max(0, pre_existing_conditions)
-    else:
-        ped_count = sum(1 for item in pre_existing_conditions if str(item).strip())
-
+    ped_count, has_cardiac, has_diabetes, has_renal = _extract_condition_flags(
+        pre_existing_conditions
+    )
     city_tier = map_city_to_tier(city)
+    resolved_hospital_tier = hospital_tier or (
+        "corporate_metro" if city_tier == "Tier1" else "mid_tier"
+    )
+
+    clipped_ped = int(min(ped_count, 4))
     features = pd.DataFrame(
         [
             {
                 "age": int(age),
                 "city_tier": city_tier,
-                "pre_existing_count": int(min(ped_count, 4)),
+                "pre_existing_count": clipped_ped,
+                "has_cardiac": has_cardiac,
+                "has_diabetes": has_diabetes,
+                "has_renal": has_renal,
+                "past_claims_count": int(max(0, min(past_claims_count, 4))),
+                "family_size": int(max(1, family_size)),
+                "sum_insured_lakhs": float(max(1.0, sum_insured_lakhs)),
+                "hospital_tier": resolved_hospital_tier,
+                "age_x_ped": int(age) * clipped_ped,
+                "is_senior": int(int(age) >= 60),
             }
         ]
     )

@@ -397,6 +397,78 @@ def _build_steps(rs: str) -> list[dict[str, str]]:
                 "responses on /health, /upload-policies (41 chunks), and /compare."
             ),
         },
+        {
+            "title": "Step 19 — 15-Case Golden Dataset & Citation Faithfulness Evals",
+            "what": (
+                "Replaced evals/golden_dataset.json with 15 ground-truth Indian policy "
+                "cases and upgraded evals/run_evals.py to measure Extraction Accuracy "
+                "and Citation Faithfulness."
+            ),
+            "why": (
+                "Quantifies reliability by verifying 100% numeric trap accuracy (co-pay, "
+                "waiting period, premium) and confirming every cited PDF page actually "
+                "contains the quoted rule text (flagging hallucinations)."
+            ),
+            "how": (
+                "Added _verify_citations() comparing each (Page N) quote against exact "
+                "pypdf page text, plus tests/test_indian_pipeline.py (9 pytest cases). "
+                "Verified 100.00% Extraction Accuracy (45/45), 100.00% Citation "
+                "Faithfulness (90/90), 0 hallucinations, and 39/39 pytest passing."
+            ),
+        },
+        {
+            "title": "Step 20 — Real Indian Policy Testing & Gemini API Integration",
+            "what": (
+                "Uploaded 3 real IRDAI policy wording PDFs (optima_secure_policywordings-2, "
+                "ReAssure-2.0-Policy-Wording, star-comprehensive-policy-clause-new-1), "
+                "added analyze_policy_with_gemini() to PolicyComparisonAgent, and "
+                "tested the full 4-agent pipeline."
+            ),
+            "why": (
+                "Validates the RAG + LangGraph pipeline on real 50+ page legal wording "
+                "where phrasing varies (e.g., '36 months' vs '3 years') while keeping "
+                "anti-hallucination 'Not specified' guardrails."
+            ),
+            "how": (
+                "Indexed 930 chunks in ChromaDB, added Gemini REST API JSON extraction "
+                "(MODEL_NAME=gemini-3.5-flash-lite), and ran the 55yo Delhi Diabetes "
+                f"scenario: Star Comprehensive ranked #1 ({rs}178,907 5-yr cost) with "
+                "page-cited co-pay (10%, p.12), room limit (p.4), and PED wait (1 yr, p.9)."
+            ),
+        },
+        {
+            "title": "Step 21 — Interactive README & GitHub Repository Sync",
+            "what": (
+                "Upgraded README.md with Shields.io badges, a Mermaid flowchart, and "
+                "API examples; initialized Git on main, ignored data/chroma_db/, and "
+                "pushed to SiddharthSoni115/Smart-Policy-Finder."
+            ),
+            "why": (
+                "Makes the repository self-documenting and shareable while keeping "
+                ".env secrets, .venv, and local binary artifacts out of version control."
+            ),
+            "how": (
+                "Updated .gitignore, committed 41 files (ba89b14) and interactive README "
+                "(f80d5e8), and pushed to origin/main."
+            ),
+        },
+        {
+            "title": "Step 22 — Interactive Web Platform (PolicyPilot AI) & Render Blueprint",
+            "what": (
+                "Built a browser-based web UI in app/web/ (index.html, styles.css, "
+                "app.js), added platform API routes (status, sample loader, policy vault, "
+                "SSE streaming, Q&A) with tests/test_platform_api.py, and added render.yaml."
+            ),
+            "why": (
+                "Provides an end-to-end interactive frontend for uploading PDFs, running "
+                "live 4-agent comparisons, and deploying to Render."
+            ),
+            "how": (
+                "Created app/web/ static assets served by FastAPI, added render.yaml "
+                "build/start/healthCheckPath config, and committed + pushed (59ba5ce) to "
+                "origin/main."
+            ),
+        },
     ]
 
 
@@ -514,9 +586,9 @@ def generate_workflow_pdf(output_path: Path = OUTPUT_PATH) -> Path:
     metrics = [
         [
             Paragraph("<b>Python / Env</b><br/>3.13.2 (.venv + LightGBM)", small_cell),
-            Paragraph("<b>RAG Index</b><br/>3 PDFs · 41 Chroma chunks", small_cell),
-            Paragraph("<b>ML &amp; Orchestration</b><br/>LightGBM + LangGraph + FastAPI", small_cell),
-            Paragraph("<b>Quality Gates</b><br/>30/30 tests · 5/5 evals", small_cell),
+            Paragraph("<b>RAG &amp; Policies</b><br/>ChromaDB + 3 real PDFs", small_cell),
+            Paragraph("<b>Stack</b><br/>LangGraph + FastAPI + Web UI", small_cell),
+            Paragraph("<b>Deploy &amp; Evals</b><br/>GitHub + Render · 15 evals", small_cell),
         ]
     ]
     metric_table = Table(metrics, colWidths=[44.5 * mm] * 4)
@@ -702,8 +774,8 @@ def generate_workflow_pdf(output_path: Path = OUTPUT_PATH) -> Path:
         "python -m app.ml.train_cost_model                        # train LightGBM cost_model.pkl<br/>"
         "python scripts/test_comparison_agent.py                  # index & print trap JSON<br/>"
         "ruff check .                                             # lint (All checks passed)<br/>"
-        "pytest -q                                                # tests (30 passed)<br/>"
-        "python -m evals.run_evals                                # evals (5/5 passed)<br/>"
+        "pytest -q                                                # run unit &amp; API tests<br/>"
+        "python evals/run_evals.py                                # 15-case golden evals<br/>"
         "uvicorn app.api.main:app --reload                        # start FastAPI server"
     )
     cmd_box = Table([[Paragraph(cmds, mono_style)]], colWidths=[178 * mm])
