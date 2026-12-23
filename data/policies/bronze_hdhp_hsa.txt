@@ -1,0 +1,20 @@
+Plan Name: Horizon Bronze HDHP Saver (Plan ID: bronze_hdhp_hsa)
+Insurer: Horizon Health
+Network Type: EPO (Exclusive Provider Organization)
+Monthly Premium: $280
+Annual Deductible: $6,500
+Out-of-Pocket Maximum: $8,500
+Coinsurance: 30% after deductible
+Primary Care Copay: $45 after deductible
+
+Covered Benefits & Clauses:
+- Preventive Care: Annual wellness exams, immunizations, and routine screenings are covered at 100% in-network with $0 cost sharing before the deductible.
+- HSA Eligibility: Qualified High-Deductible Health Plan (HDHP) compatible with a Health Savings Account (HSA) for tax-advantaged medical savings.
+- Telehealth: Virtual primary care and urgent care consultations are covered at $0 after an initial $45 access fee.
+- Prescription Drugs: Generic medications are covered at 30% coinsurance after the annual deductible is met; preventive generics are covered prior to deductible.
+- Emergency Services: Emergency room care is covered at in-network rates regardless of facility location, subject to deductible and 30% coinsurance.
+
+Limitations & Exclusions:
+- Out-of-network non-emergency care is not covered.
+- Adult dental, routine adult vision, and cosmetic procedures are excluded.
+- High out-of-pocket exposure prior to reaching the $6,500 deductible makes this plan less suitable for frequent specialist visits or ongoing chronic care.

@@ -1,0 +1,18 @@
+Plan Name: Summit Platinum Complete PPO (Plan ID: platinum_ppo_comprehensive)
+Insurer: Summit Shield
+Network Type: PPO (Preferred Provider Organization)
+Monthly Premium: $780
+Annual Deductible: $300
+Out-of-Pocket Maximum: $2,200
+Coinsurance: 10% after deductible
+Primary Care Copay: $15
+
+Covered Benefits & Clauses:
+- Maximum Financial Protection: Ultra-low $300 annual deductible and $2,200 out-of-pocket maximum protect members against catastrophic or high-utilization medical bills.
+- Chronic Care & Specialty Prescription Drugs: Comprehensive coverage for complex chronic conditions, autoimmune therapies, and specialty biologics with low 10% coinsurance and $100 per-prescription cap.
+- Maternity, Rehabilitation & Mental Health: Full inpatient and outpatient maternity care, up to 60 annual physical/occupational therapy visits, and comprehensive behavioral health coverage.
+- Nationwide PPO Freedom: No referrals needed for specialists and nationwide PPO provider access including major academic medical centers.
+
+Limitations & Exclusions:
+- Cosmetic procedures unrelated to reconstructive surgery are excluded.
+- Higher fixed monthly premium ($780/month) makes this less cost-effective for low-utilization members.

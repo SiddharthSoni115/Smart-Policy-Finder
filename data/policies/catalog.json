@@ -1,0 +1,104 @@
+[
+  {
+    "plan_id": "bronze_hdhp_hsa",
+    "name": "Horizon Bronze HDHP Saver",
+    "insurer": "Horizon Health",
+    "monthly_premium": 280.0,
+    "deductible": 6500.0,
+    "out_of_pocket_max": 8500.0,
+    "coinsurance_rate": 0.3,
+    "copay_primary": 45.0,
+    "network_type": "EPO",
+    "covered_benefits": [
+      "preventive care",
+      "hsa eligible",
+      "telehealth",
+      "generic prescription drugs",
+      "emergency care"
+    ],
+    "exclusions": [
+      "out-of-network non-emergency care",
+      "cosmetic procedures",
+      "adult dental and vision",
+      "weight loss surgery"
+    ],
+    "summary_text": "Low monthly premium HSA-eligible EPO plan with 100% preventive care coverage, telehealth, and high deductible suited for low healthcare utilization."
+  },
+  {
+    "plan_id": "silver_hmo_essential",
+    "name": "CareFirst Silver HMO Essential",
+    "insurer": "CareFirst Mutual",
+    "monthly_premium": 420.0,
+    "deductible": 2500.0,
+    "out_of_pocket_max": 6200.0,
+    "coinsurance_rate": 0.2,
+    "copay_primary": 25.0,
+    "network_type": "HMO",
+    "covered_benefits": [
+      "preventive care",
+      "primary care",
+      "maternity",
+      "pediatric dental and vision",
+      "prescription drugs",
+      "mental health"
+    ],
+    "exclusions": [
+      "out-of-network care",
+      "specialist visits without referral",
+      "experimental treatments"
+    ],
+    "summary_text": "Balanced HMO plan for individuals and families featuring predictable $25 primary care copays, maternity and pediatric benefits, and tier 1-3 prescription drug coverage."
+  },
+  {
+    "plan_id": "gold_ppo_premier",
+    "name": "Aegis Gold PPO Premier",
+    "insurer": "Aegis National",
+    "monthly_premium": 590.0,
+    "deductible": 1000.0,
+    "out_of_pocket_max": 4200.0,
+    "coinsurance_rate": 0.15,
+    "copay_primary": 20.0,
+    "network_type": "PPO",
+    "covered_benefits": [
+      "preventive care",
+      "primary care",
+      "specialist visits",
+      "chronic care",
+      "prescription drugs",
+      "mental health",
+      "out-of-network coverage",
+      "physical therapy"
+    ],
+    "exclusions": [
+      "cosmetic procedures",
+      "experimental treatments"
+    ],
+    "summary_text": "Broad national PPO network with no referral requirements, low $1000 deductible, chronic condition management for diabetes and asthma, and strong specialist and prescription coverage."
+  },
+  {
+    "plan_id": "platinum_ppo_comprehensive",
+    "name": "Summit Platinum Complete PPO",
+    "insurer": "Summit Shield",
+    "monthly_premium": 780.0,
+    "deductible": 300.0,
+    "out_of_pocket_max": 2200.0,
+    "coinsurance_rate": 0.1,
+    "copay_primary": 15.0,
+    "network_type": "PPO",
+    "covered_benefits": [
+      "preventive care",
+      "primary care",
+      "specialist visits",
+      "chronic care",
+      "specialty prescription drugs",
+      "maternity",
+      "mental health",
+      "physical therapy",
+      "out-of-network coverage"
+    ],
+    "exclusions": [
+      "cosmetic procedures"
+    ],
+    "summary_text": "Comprehensive low-deductible PPO plan offering maximum out-of-pocket protection ($2200 cap), specialty biologics prescription coverage, chronic disease support, and nationwide provider freedom."
+  }
+]

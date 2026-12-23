@@ -1,0 +1,18 @@
+Plan Name: Aegis Gold PPO Premier (Plan ID: gold_ppo_premier)
+Insurer: Aegis National
+Network Type: PPO (Preferred Provider Organization)
+Monthly Premium: $590
+Annual Deductible: $1,000
+Out-of-Pocket Maximum: $4,200
+Coinsurance: 15% after deductible
+Primary Care Copay: $20
+
+Covered Benefits & Clauses:
+- Broad PPO Network: Direct access to in-network specialists nationwide with no PCP referral required. Out-of-network visits are covered at 40% coinsurance after a separate out-of-network deductible.
+- Chronic Condition Management: Dedicated chronic care programs for diabetes, asthma, hypertension, and cardiovascular care, including $0 continuous glucose monitor supplies and discounted lab panels.
+- Specialist, Physical Therapy & Mental Health: Specialist visits are a flat $40 copay; physical therapy and outpatient behavioral health sessions carry a $25 copay.
+- Prescription Drugs: Tier 1 generics $10, Tier 2 preferred brand $35, Tier 3 specialty medications 20% coinsurance capped at $150 per fill.
+
+Limitations & Exclusions:
+- Cosmetic surgery and experimental procedures are excluded.
+- Out-of-network balance billing may apply when visiting non-participating providers.

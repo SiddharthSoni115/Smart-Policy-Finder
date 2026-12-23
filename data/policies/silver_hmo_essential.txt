@@ -1,0 +1,19 @@
+Plan Name: CareFirst Silver HMO Essential (Plan ID: silver_hmo_essential)
+Insurer: CareFirst Mutual
+Network Type: HMO (Health Maintenance Organization)
+Monthly Premium: $420
+Annual Deductible: $2,500
+Out-of-Pocket Maximum: $6,200
+Coinsurance: 20% after deductible
+Primary Care Copay: $25
+
+Covered Benefits & Clauses:
+- Primary & Preventive Care: Preventive services are 100% covered. Primary care office visits have a flat $25 copay before deductible.
+- Family, Maternity & Pediatric Care: Prenatal care, labor and delivery, newborn care, and pediatric dental and vision checkups are covered in-network.
+- Prescription Drugs: Tier 1 generic drugs carry a $10 copay; Tier 2 preferred brand drugs carry a $40 copay; Tier 3 non-preferred drugs require 25% coinsurance.
+- Mental Health & Behavioral Care: Outpatient therapy and counseling visits carry a $25 copay without deductible restrictions.
+
+Limitations & Exclusions:
+- Referral Requirement: Specialist visits require an approved referral from an assigned in-network Primary Care Physician (PCP).
+- Out-of-network providers are excluded except in documented medical emergencies.
+- Experimental or investigational treatments are excluded.

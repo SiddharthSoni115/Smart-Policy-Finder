@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Environment & IDE
+.env
+.DS_Store
+.vscode/
+.idea/
+
+# Testing & linting
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Artifacts & local data
+*.joblib
+*.pkl
+data/policies/*.pdf
+!data/policies/.gitkeep
+data/chroma_db/

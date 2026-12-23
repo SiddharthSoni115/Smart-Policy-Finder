@@ -1,0 +1,170 @@
+"""Predict expected medical bills and out-of-pocket costs for health plans."""
+
+import pickle
+from collections.abc import Sequence
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+
+from app.api.schemas import CostPrediction, PolicyPlan, UserProfile
+from app.ml.train_cost_model import (
+    DEFAULT_MODEL_PATH,
+    INDIAN_MODEL_PATH,
+    train_indian_cost_model,
+    train_model,
+)
+
+_TIER1_CITIES = {
+    "mumbai",
+    "delhi",
+    "new delhi",
+    "ncr",
+    "bengaluru",
+    "bangalore",
+    "hyderabad",
+    "chennai",
+    "kolkata",
+    "pune",
+    "ahmedabad",
+    "gurgaon",
+    "gurugram",
+    "noida",
+}
+
+_TIER2_CITIES = {
+    "jaipur",
+    "lucknow",
+    "chandigarh",
+    "kochi",
+    "indore",
+    "surat",
+    "nagpur",
+    "coimbatore",
+    "vadodara",
+    "visakhapatnam",
+    "bhopal",
+    "patna",
+    "bhubaneswar",
+    "thiruvananthapuram",
+    "mysuru",
+    "mysore",
+    "nashik",
+    "rajkot",
+    "madurai",
+}
+
+
+def map_city_to_tier(city: str) -> str:
+    """Normalize a city name or tier label into Tier1, Tier2, or Tier3."""
+    normalized = city.strip().lower()
+    if normalized in {"tier1", "tier 1", "t1"}:
+        return "Tier1"
+    if normalized in {"tier2", "tier 2", "t2"}:
+        return "Tier2"
+    if normalized in {"tier3", "tier 3", "t3"}:
+        return "Tier3"
+    if normalized in _TIER1_CITIES:
+        return "Tier1"
+    if normalized in _TIER2_CITIES:
+        return "Tier2"
+    return "Tier3"
+
+
+@lru_cache(maxsize=2)
+def _load_indian_cost_model(resolved_path: str) -> Any:
+    """Load the pickled LightGBM 5-year cost model, training in-memory if absent."""
+    path = Path(resolved_path)
+    if path.exists():
+        with path.open("rb") as fh:
+            return pickle.load(fh)
+    model, _ = train_indian_cost_model(output_path=None, n_samples=1000)
+    return model
+
+
+def predict_5yr_bill(
+    age: int,
+    city: str,
+    pre_existing_conditions: int | Sequence[str] | None = None,
+    model_path: str | Path | None = None,
+) -> float:
+    """Predict expected 5-year hospital bill in INR using the LightGBM cost model."""
+    resolved = Path(model_path) if model_path is not None else INDIAN_MODEL_PATH
+    model = _load_indian_cost_model(str(resolved))
+
+    if pre_existing_conditions is None:
+        ped_count = 0
+    elif isinstance(pre_existing_conditions, int) and not isinstance(pre_existing_conditions, bool):
+        ped_count = max(0, pre_existing_conditions)
+    else:
+        ped_count = sum(1 for item in pre_existing_conditions if str(item).strip())
+
+    city_tier = map_city_to_tier(city)
+    features = pd.DataFrame(
+        [
+            {
+                "age": int(age),
+                "city_tier": city_tier,
+                "pre_existing_count": int(min(ped_count, 4)),
+            }
+        ]
+    )
+    raw_bill = float(model.predict(features)[0])
+    return round(max(0.0, raw_bill), 2)
+
+
+class CostPredictor:
+    """Wrapper around the trained regression model with deterministic cost metrics."""
+
+    def __init__(self, model_path: str | Path | None = None) -> None:
+        resolved = Path(model_path) if model_path is not None else DEFAULT_MODEL_PATH
+        if resolved.exists():
+            self._model = joblib.load(resolved)
+        else:
+            # Train an in-memory baseline when no saved artifact exists yet.
+            self._model, _ = train_model(output_path=None, n_samples=800)
+
+    def predict_plan_cost(self, profile: UserProfile, plan: PolicyPlan) -> CostPrediction:
+        """Estimate annual out-of-pocket, total, and worst-case costs for one plan."""
+        features = np.array(
+            [
+                [
+                    float(profile.age),
+                    float(profile.household_size),
+                    float(profile.expected_doctor_visits),
+                    float(len(profile.chronic_conditions)),
+                    float(plan.deductible),
+                    float(plan.out_of_pocket_max),
+                    float(plan.coinsurance_rate),
+                    float(plan.copay_primary),
+                ]
+            ],
+            dtype=float,
+        )
+        raw_oop = float(self._model.predict(features)[0])
+        estimated_oop = float(np.clip(raw_oop, 0.0, plan.out_of_pocket_max))
+
+        annual_premium = round(plan.monthly_premium * 12.0, 2)
+        estimated_total = round(annual_premium + estimated_oop, 2)
+        worst_case = round(annual_premium + plan.out_of_pocket_max, 2)
+
+        annual_budget = max(profile.monthly_budget * 12.0, 1.0)
+        budget_ratio = plan.monthly_premium / max(profile.monthly_budget, 1.0)
+        budget_fit_score = round(max(0.0, min(1.0, 1.25 - 0.5 * budget_ratio)), 4)
+
+        # Value score rewards lower expected total cost relative to budget + OOP headroom.
+        cost_ratio = estimated_total / (annual_budget + 4000.0)
+        value_score = round(max(0.0, min(1.0, 1.15 - 0.45 * cost_ratio)), 4)
+
+        return CostPrediction(
+            plan_id=plan.plan_id,
+            annual_premium=annual_premium,
+            estimated_oop_cost=round(estimated_oop, 2),
+            estimated_total_annual_cost=estimated_total,
+            worst_case_annual_cost=worst_case,
+            budget_fit_score=budget_fit_score,
+            value_score=value_score,
+        )

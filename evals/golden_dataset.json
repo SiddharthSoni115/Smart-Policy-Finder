@@ -1,0 +1,287 @@
+[
+  {
+    "case_id": "gt_01_budgetcare_delhi_diabetes",
+    "policy_name": "Policy_A_BudgetCare",
+    "description": "Senior citizen in Delhi with diabetes checking BudgetCare exact traps",
+    "profile": {
+      "age": 55,
+      "city": "Delhi",
+      "family_size": 1,
+      "pre_existing_conditions": ["Diabetes"],
+      "annual_budget": 25000.0
+    },
+    "expected_traps": {
+      "annual_premium": 15000.0,
+      "copay_percent": 20.0,
+      "waiting_period_years": 4.0,
+      "room_rent_limit_contains": "5,000",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_02_shieldplus_delhi_diabetes",
+    "policy_name": "Policy_B_ShieldPlus",
+    "description": "Senior citizen in Delhi with diabetes checking ShieldPlus exact traps",
+    "profile": {
+      "age": 55,
+      "city": "Delhi",
+      "family_size": 1,
+      "pre_existing_conditions": ["Diabetes"],
+      "annual_budget": 25000.0
+    },
+    "expected_traps": {
+      "annual_premium": 22000.0,
+      "copay_percent": 0.0,
+      "waiting_period_years": 2.0,
+      "room_rent_limit_contains": "No room rent cap",
+      "consumables_covered": true
+    }
+  },
+  {
+    "case_id": "gt_03_midguard_delhi_diabetes",
+    "policy_name": "Policy_C_MidGuard",
+    "description": "Senior citizen in Delhi with diabetes checking MidGuard exact traps",
+    "profile": {
+      "age": 55,
+      "city": "Delhi",
+      "family_size": 1,
+      "pre_existing_conditions": ["Diabetes"],
+      "annual_budget": 25000.0
+    },
+    "expected_traps": {
+      "annual_premium": 18500.0,
+      "copay_percent": 10.0,
+      "waiting_period_years": 3.0,
+      "room_rent_limit_contains": "Single private AC room",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_04_budgetcare_mumbai_hypertension",
+    "policy_name": "Policy_A_BudgetCare",
+    "description": "Mumbai resident with hypertension checking BudgetCare co-pay and 4-year PED wait",
+    "profile": {
+      "age": 48,
+      "city": "Mumbai",
+      "family_size": 2,
+      "pre_existing_conditions": ["Hypertension"],
+      "annual_budget": 20000.0
+    },
+    "expected_traps": {
+      "annual_premium": 15000.0,
+      "copay_percent": 20.0,
+      "waiting_period_years": 4.0,
+      "room_rent_limit_contains": "5,000",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_05_shieldplus_mumbai_family",
+    "policy_name": "Policy_B_ShieldPlus",
+    "description": "Mumbai family of 3 checking ShieldPlus zero co-pay and consumables coverage",
+    "profile": {
+      "age": 42,
+      "city": "Mumbai",
+      "family_size": 3,
+      "pre_existing_conditions": ["Thyroid"],
+      "annual_budget": 30000.0
+    },
+    "expected_traps": {
+      "annual_premium": 22000.0,
+      "copay_percent": 0.0,
+      "waiting_period_years": 2.0,
+      "room_rent_limit_contains": "No room rent cap",
+      "consumables_covered": true
+    }
+  },
+  {
+    "case_id": "gt_06_midguard_bengaluru_asthma",
+    "policy_name": "Policy_C_MidGuard",
+    "description": "Bengaluru professional with asthma checking MidGuard single AC room and 10% co-pay",
+    "profile": {
+      "age": 36,
+      "city": "Bengaluru",
+      "family_size": 2,
+      "pre_existing_conditions": ["Asthma"],
+      "annual_budget": 22000.0
+    },
+    "expected_traps": {
+      "annual_premium": 18500.0,
+      "copay_percent": 10.0,
+      "waiting_period_years": 3.0,
+      "room_rent_limit_contains": "Single private AC room",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_07_budgetcare_jaipur_young",
+    "policy_name": "Policy_A_BudgetCare",
+    "description": "Young adult in Tier2 Jaipur checking BudgetCare room rent cap and exclusions",
+    "profile": {
+      "age": 26,
+      "city": "Jaipur",
+      "family_size": 1,
+      "pre_existing_conditions": [],
+      "annual_budget": 16000.0
+    },
+    "expected_traps": {
+      "annual_premium": 15000.0,
+      "copay_percent": 20.0,
+      "waiting_period_years": 4.0,
+      "room_rent_limit_contains": "5,000",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_08_shieldplus_pune_senior",
+    "policy_name": "Policy_B_ShieldPlus",
+    "description": "Senior in Pune with multiple conditions checking ShieldPlus 2-year PED wait",
+    "profile": {
+      "age": 64,
+      "city": "Pune",
+      "family_size": 2,
+      "pre_existing_conditions": ["Diabetes", "Hypertension"],
+      "annual_budget": 35000.0
+    },
+    "expected_traps": {
+      "annual_premium": 22000.0,
+      "copay_percent": 0.0,
+      "waiting_period_years": 2.0,
+      "room_rent_limit_contains": "No room rent cap",
+      "consumables_covered": true
+    }
+  },
+  {
+    "case_id": "gt_09_midguard_lucknow_family",
+    "policy_name": "Policy_C_MidGuard",
+    "description": "Family in Tier2 Lucknow checking MidGuard 3-year PED wait and consumables exclusion",
+    "profile": {
+      "age": 45,
+      "city": "Lucknow",
+      "family_size": 4,
+      "pre_existing_conditions": ["Hypertension"],
+      "annual_budget": 20000.0
+    },
+    "expected_traps": {
+      "annual_premium": 18500.0,
+      "copay_percent": 10.0,
+      "waiting_period_years": 3.0,
+      "room_rent_limit_contains": "Single private AC room",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_10_budgetcare_shimla_tier3",
+    "policy_name": "Policy_A_BudgetCare",
+    "description": "Tier3 Shimla resident checking BudgetCare 20% co-pay and ₹5,000/day cap",
+    "profile": {
+      "age": 32,
+      "city": "Shimla",
+      "family_size": 1,
+      "pre_existing_conditions": [],
+      "annual_budget": 15000.0
+    },
+    "expected_traps": {
+      "annual_premium": 15000.0,
+      "copay_percent": 20.0,
+      "waiting_period_years": 4.0,
+      "room_rent_limit_contains": "5,000",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_11_shieldplus_chennai_cardiac",
+    "policy_name": "Policy_B_ShieldPlus",
+    "description": "Chennai resident with cardiac history checking ShieldPlus no room cap",
+    "profile": {
+      "age": 58,
+      "city": "Chennai",
+      "family_size": 2,
+      "pre_existing_conditions": ["Coronary Artery Disease"],
+      "annual_budget": 28000.0
+    },
+    "expected_traps": {
+      "annual_premium": 22000.0,
+      "copay_percent": 0.0,
+      "waiting_period_years": 2.0,
+      "room_rent_limit_contains": "No room rent cap",
+      "consumables_covered": true
+    }
+  },
+  {
+    "case_id": "gt_12_midguard_kochi_senior",
+    "policy_name": "Policy_C_MidGuard",
+    "description": "Kochi senior checking MidGuard 10% co-pay and 3-year waiting period",
+    "profile": {
+      "age": 61,
+      "city": "Kochi",
+      "family_size": 2,
+      "pre_existing_conditions": ["Diabetes", "Arthritis"],
+      "annual_budget": 24000.0
+    },
+    "expected_traps": {
+      "annual_premium": 18500.0,
+      "copay_percent": 10.0,
+      "waiting_period_years": 3.0,
+      "room_rent_limit_contains": "Single private AC room",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_13_budgetcare_hyderabad_midage",
+    "policy_name": "Policy_A_BudgetCare",
+    "description": "Hyderabad mid-age shopper checking BudgetCare consumables exclusion",
+    "profile": {
+      "age": 44,
+      "city": "Hyderabad",
+      "family_size": 3,
+      "pre_existing_conditions": ["Diabetes"],
+      "annual_budget": 18000.0
+    },
+    "expected_traps": {
+      "annual_premium": 15000.0,
+      "copay_percent": 20.0,
+      "waiting_period_years": 4.0,
+      "room_rent_limit_contains": "5,000",
+      "consumables_covered": false
+    }
+  },
+  {
+    "case_id": "gt_14_shieldplus_kolkata_young_family",
+    "policy_name": "Policy_B_ShieldPlus",
+    "description": "Kolkata young family checking ShieldPlus 0% co-pay and consumables covered",
+    "profile": {
+      "age": 31,
+      "city": "Kolkata",
+      "family_size": 3,
+      "pre_existing_conditions": [],
+      "annual_budget": 26000.0
+    },
+    "expected_traps": {
+      "annual_premium": 22000.0,
+      "copay_percent": 0.0,
+      "waiting_period_years": 2.0,
+      "room_rent_limit_contains": "No room rent cap",
+      "consumables_covered": true
+    }
+  },
+  {
+    "case_id": "gt_15_midguard_indore_tier2",
+    "policy_name": "Policy_C_MidGuard",
+    "description": "Indore Tier2 shopper checking MidGuard single private AC room and 10% co-pay",
+    "profile": {
+      "age": 50,
+      "city": "Indore",
+      "family_size": 2,
+      "pre_existing_conditions": ["Thyroid", "Hypertension"],
+      "annual_budget": 21000.0
+    },
+    "expected_traps": {
+      "annual_premium": 18500.0,
+      "copay_percent": 10.0,
+      "waiting_period_years": 3.0,
+      "room_rent_limit_contains": "Single private AC room",
+      "consumables_covered": false
+    }
+  }
+]
