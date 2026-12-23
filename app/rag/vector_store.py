@@ -170,6 +170,72 @@ class ChromaVectorStore:
         }
         return sorted(names)
 
+    def get_policy_stats(self) -> dict[str, dict[str, Any]]:
+        """Return chunk counts, max page counts, and source paths per indexed policy."""
+        if self.size == 0:
+            return {}
+        payload = self._collection.get(include=["metadatas"])
+        stats: dict[str, dict[str, Any]] = {}
+        for meta in payload.get("metadatas") or []:
+            if not meta or not meta.get("policy_name"):
+                continue
+            name = str(meta["policy_name"])
+            page = int(meta.get("page_number", 1))
+            source = str(meta.get("source", ""))
+            entry = stats.setdefault(
+                name,
+                {"policy_name": name, "chunk_count": 0, "max_page": 0, "source": source},
+            )
+            entry["chunk_count"] += 1
+            entry["max_page"] = max(entry["max_page"], page)
+            if source and not entry["source"]:
+                entry["source"] = source
+        return stats
+
+    def get_policy_chunks(self, policy_name: str) -> list[RetrievedClause]:
+        """Return all stored chunks for a given `policy_name`, ordered by page & index."""
+        if self.size == 0:
+            return []
+        payload = self._collection.get(
+            where={"policy_name": policy_name},
+            include=["documents", "metadatas"],
+        )
+        ids = payload.get("ids") or []
+        docs = payload.get("documents") or []
+        metas = payload.get("metadatas") or []
+        rows: list[tuple[int, int, RetrievedClause]] = []
+        for chunk_id, doc_text, meta in zip(ids, docs, metas, strict=False):
+            meta_dict = meta or {}
+            page_num = int(meta_dict.get("page_number", 1))
+            chunk_idx = int(meta_dict.get("chunk_index", 0))
+            rows.append(
+                (
+                    page_num,
+                    chunk_idx,
+                    RetrievedClause(
+                        chunk_id=str(chunk_id),
+                        plan_id=str(meta_dict.get("plan_id") or policy_name),
+                        source=str(meta_dict.get("source", "")),
+                        text=str(doc_text),
+                        score=1.0,
+                        policy_name=str(meta_dict.get("policy_name") or policy_name),
+                        page_number=page_num,
+                    ),
+                )
+            )
+        rows.sort(key=lambda item: (item[0], item[1]))
+        return [item[2] for item in rows]
+
+    def delete_policy(self, policy_name: str) -> int:
+        """Delete all chunks belonging to `policy_name` from ChromaDB and return removed count."""
+        if self.size == 0:
+            return 0
+        existing = self._collection.get(where={"policy_name": policy_name}, include=[])
+        ids = existing.get("ids") or []
+        if ids:
+            self._collection.delete(where={"policy_name": policy_name})
+        return len(ids)
+
     def add_chunks(self, chunks: list[PolicyChunk]) -> None:
         """Upsert policy chunks into ChromaDB with strict `policy_name` and `page_number`."""
         if not chunks:

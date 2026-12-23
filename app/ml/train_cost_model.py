@@ -6,13 +6,35 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from lightgbm import LGBMRegressor
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OrdinalEncoder
+
+
+def _build_indian_regressor(seed: int):
+    """Return LGBMRegressor when libomp is available, else HistGradientBoostingRegressor."""
+    try:
+        from lightgbm import LGBMRegressor
+
+        return LGBMRegressor(
+            n_estimators=160,
+            learning_rate=0.06,
+            max_depth=4,
+            num_leaves=15,
+            random_state=seed,
+            verbose=-1,
+        )
+    except OSError:
+        return HistGradientBoostingRegressor(
+            max_iter=160,
+            learning_rate=0.06,
+            max_depth=4,
+            max_leaf_nodes=15,
+            random_state=seed,
+        )
 
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "cost_model.joblib"
 INDIAN_MODEL_PATH = Path(__file__).resolve().parent / "cost_model.pkl"
@@ -100,17 +122,7 @@ def train_indian_cost_model(
     pipeline = Pipeline(
         steps=[
             ("preprocessor", preprocessor),
-            (
-                "regressor",
-                LGBMRegressor(
-                    n_estimators=160,
-                    learning_rate=0.06,
-                    max_depth=4,
-                    num_leaves=15,
-                    random_state=seed,
-                    verbose=-1,
-                ),
-            ),
+            ("regressor", _build_indian_regressor(seed=seed)),
         ]
     )
     pipeline.fit(x_train, y_train)

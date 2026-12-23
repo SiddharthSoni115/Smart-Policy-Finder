@@ -1,6 +1,8 @@
 """Multi-agent orchestration workflow for health insurance policy comparison."""
 
 import json
+import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -151,6 +153,9 @@ class PolicyWorkflowState(TypedDict, total=False):
 
     raw_profile: UserProfile | dict[str, Any]
     policy_names: list[str]
+    use_llm: bool
+    premium_overrides: dict[str, float]
+    csr_overrides: dict[str, float]
     normalized_profile: UserProfile
     trap_reports: list[PolicyTrapReport]
     cost_rankings: list[PolicyCostRanking]
@@ -190,13 +195,18 @@ def build_policy_workflow_graph(
         names = state.get("policy_names") or c_agent.vector_store.list_policy_names()
         if not names:
             raise ValueError("No indexed policies found in ChromaDB for comparison.")
-        reports = c_agent.compare_policies(policy_names=names)
+        reports = c_agent.compare_policies(
+            policy_names=names,
+            use_llm=bool(state.get("use_llm", False)),
+        )
         return {"trap_reports": reports}
 
     def stats_node(state: PolicyWorkflowState) -> PolicyWorkflowState:
         rankings = s_agent.rank_policies(
             profile=state["normalized_profile"],
             trap_reports=state["trap_reports"],
+            premium_overrides=state.get("premium_overrides"),
+            csr_overrides=state.get("csr_overrides"),
         )
         return {"cost_rankings": rankings}
 
@@ -228,15 +238,25 @@ def run_langgraph_workflow(
     policy_names: list[str] | None = None,
     vector_store: ChromaVectorStore | None = None,
     policies_dir: str | Path | None = DEFAULT_POLICIES_DIR,
+    use_llm: bool = False,
+    premium_overrides: dict[str, float] | None = None,
+    csr_overrides: dict[str, float] | None = None,
 ) -> PolicyRecommendationResponse:
     """Execute the compiled 4-agent LangGraph pipeline and return typed results."""
     compiled = build_policy_workflow_graph(
         vector_store=vector_store,
         policies_dir=policies_dir,
     )
-    initial_state: PolicyWorkflowState = {"raw_profile": raw_profile}
+    initial_state: PolicyWorkflowState = {
+        "raw_profile": raw_profile,
+        "use_llm": use_llm,
+    }
     if policy_names:
         initial_state["policy_names"] = policy_names
+    if premium_overrides:
+        initial_state["premium_overrides"] = premium_overrides
+    if csr_overrides:
+        initial_state["csr_overrides"] = csr_overrides
     final_state = compiled.invoke(initial_state)
     return PolicyRecommendationResponse(
         normalized_profile=final_state["normalized_profile"],
@@ -244,3 +264,154 @@ def run_langgraph_workflow(
         cost_rankings=final_state["cost_rankings"],
         recommendation=final_state["recommendation"],
     )
+
+
+def stream_langgraph_workflow(
+    raw_profile: UserProfile | dict[str, Any],
+    policy_names: list[str] | None = None,
+    vector_store: ChromaVectorStore | None = None,
+    policies_dir: str | Path | None = DEFAULT_POLICIES_DIR,
+    use_llm: bool = False,
+    premium_overrides: dict[str, float] | None = None,
+    csr_overrides: dict[str, float] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Yield live progress events as each of the 4 agents executes in sequence."""
+    p_agent = ProfileAgent()
+    s_agent = StatsAgent()
+    a_agent = AdvisorAgent()
+
+    store = vector_store or ChromaVectorStore()
+    if not store.list_policy_names() and policies_dir is not None:
+        store = index_policies_to_chroma(
+            policies_dir=policies_dir,
+            persist_dir=store.persist_dir,
+            collection_name=store.collection_name,
+        )
+    c_agent = PolicyComparisonAgent(vector_store=store)
+
+    # 1. Profile Agent
+    t0 = time.perf_counter()
+    yield {
+        "event": "agent_start",
+        "agent": "profile_agent",
+        "step": 1,
+        "title": "Profile & Risk Agent",
+        "detail": "Validating demographics, mapping city tier, and normalizing conditions...",
+    }
+    normalized_profile = p_agent.normalize(raw_profile)
+    yield {
+        "event": "agent_complete",
+        "agent": "profile_agent",
+        "step": 1,
+        "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
+        "summary": (
+            f"Age {normalized_profile.age} • {normalized_profile.city or 'India'} "
+            f"({normalized_profile.city_tier}) • {len(normalized_profile.pre_existing_conditions)} PED(s)"
+        ),
+    }
+
+    # 2. Comparison Agent (RAG + Trap Extractor)
+    targets = policy_names or c_agent.vector_store.list_policy_names()
+    if not targets:
+        raise ValueError("No indexed policies found in ChromaDB for comparison.")
+
+    t1 = time.perf_counter()
+    mode_label = "Gemini Deep AI" if use_llm else "Offline RAG + Clause Scanner"
+    yield {
+        "event": "agent_start",
+        "agent": "comparison_agent",
+        "step": 2,
+        "title": "Policy Comparison Agent",
+        "detail": f"Scanning {len(targets)} PDF(s) via ChromaDB ({mode_label})...",
+    }
+
+    trap_reports: list[PolicyTrapReport] = []
+    for idx, pname in enumerate(targets, start=1):
+        yield {
+            "event": "agent_progress",
+            "agent": "comparison_agent",
+            "step": 2,
+            "current": idx,
+            "total": len(targets),
+            "policy_name": pname,
+            "detail": f"Extracting room rent, co-pay, waiting periods & sub-limits from {pname}...",
+        }
+        if use_llm:
+            try:
+                report = c_agent.analyze_policy_with_gemini(pname)
+            except Exception:  # noqa: BLE001
+                report = c_agent.analyze_policy(pname)
+        else:
+            report = c_agent.analyze_policy(pname)
+        trap_reports.append(report)
+
+    total_citations = sum(len(r.citations_with_page_numbers) for r in trap_reports)
+    yield {
+        "event": "agent_complete",
+        "agent": "comparison_agent",
+        "step": 2,
+        "duration_ms": round((time.perf_counter() - t1) * 1000, 1),
+        "summary": (
+            f"Extracted traps across {len(trap_reports)} policies with {total_citations} page-cited clauses"
+        ),
+    }
+
+    # 3. Stats & ML Cost Agent
+    t2 = time.perf_counter()
+    yield {
+        "event": "agent_start",
+        "agent": "stats_agent",
+        "step": 3,
+        "title": "Stats & ML Predictor Agent",
+        "detail": "Forecasting 5-year hospital bill and simulating out-of-pocket deductions...",
+    }
+    cost_rankings = s_agent.rank_policies(
+        profile=normalized_profile,
+        trap_reports=trap_reports,
+        premium_overrides=premium_overrides,
+        csr_overrides=csr_overrides,
+    )
+    top_rank = cost_rankings[0]
+    yield {
+        "event": "agent_complete",
+        "agent": "stats_agent",
+        "step": 3,
+        "duration_ms": round((time.perf_counter() - t2) * 1000, 1),
+        "summary": (
+            f"Predicted 5-yr hospital bill: ₹{top_rank.predicted_5yr_bill_inr:,.0f} • "
+            f"Lowest total 5-yr cost: {top_rank.policy_name} (₹{top_rank.real_5yr_expected_cost:,.0f})"
+        ),
+    }
+
+    # 4. Advisor Agent
+    t3 = time.perf_counter()
+    yield {
+        "event": "agent_start",
+        "agent": "advisor_agent",
+        "step": 4,
+        "title": "Plain-English Advisor Agent",
+        "detail": "Synthesizing clear recommendation, side-by-side matrix, and exclusion warnings...",
+    }
+    recommendation = a_agent.advise(
+        profile=normalized_profile,
+        trap_reports=trap_reports,
+        cost_rankings=cost_rankings,
+    )
+    yield {
+        "event": "agent_complete",
+        "agent": "advisor_agent",
+        "step": 4,
+        "duration_ms": round((time.perf_counter() - t3) * 1000, 1),
+        "summary": f"Recommended best policy: {recommendation.best_policy}",
+    }
+
+    response = PolicyRecommendationResponse(
+        normalized_profile=normalized_profile,
+        trap_reports=trap_reports,
+        cost_rankings=cost_rankings,
+        recommendation=recommendation,
+    )
+    yield {
+        "event": "complete",
+        "data": response.to_dict(),
+    }

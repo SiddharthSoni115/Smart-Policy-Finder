@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PolicyPilot AI — Multi-Agent Insurance PDF Analyzer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">PolicyPilot AI</h1>
+          <p class="brand-subtitle">Multi-Agent Insurance PDF Comparison &amp; Advisory Platform</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div id="status-pill" class="status-pill" title="Backend &amp; ChromaDB status">
+          <span class="status-dot"></span>
+          <span id="status-text">Connecting...</span>
+        </div>
+
+        <label class="engine-toggle" title="Switch between fast offline clause extraction and Gemini AI deep extraction">
+          <input type="checkbox" id="use-llm-toggle" />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-label">Gemini Deep AI</span>
+        </label>
+
+        <button id="theme-toggle-btn" class="btn btn-secondary btn-sm theme-toggle-btn" type="button" aria-label="Switch color theme" title="Toggle Light / Dark theme">
+          <span id="theme-icon" aria-hidden="true">🌙</span>
+          <span id="theme-label">Dark</span>
+        </button>
+
+        <button id="load-samples-btn" class="btn btn-secondary btn-sm" type="button">
+          Load Sample PDFs
+        </button>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">API Docs</a>
+      </div>
+    </header>
+
+    <!-- Main Centered Workbench -->
+    <main class="workbench">
+      <!-- 4-Agent Live Pipeline Strip -->
+      <section class="pipeline-strip" aria-label="Multi-Agent Pipeline Progress">
+        <div class="agent-node" id="agent-node-1" data-status="idle">
+          <div class="agent-node-head">
+            <span class="agent-num">1</span>
+            <span class="agent-name">Profile Agent</span>
+            <span class="agent-state">Ready</span>
+          </div>
+          <p class="agent-summary">Normalizes age, city tier &amp; PEDs</p>
+        </div>
+        <div class="agent-arrow" aria-hidden="true">→</div>
+        <div class="agent-node" id="agent-node-2" data-status="idle">
+          <div class="agent-node-head">
+            <span class="agent-num">2</span>
+            <span class="agent-name">Comparison Agent</span>
+            <span class="agent-state">Ready</span>
+          </div>
+          <p class="agent-summary">ChromaDB RAG &amp; trap extraction</p>
+        </div>
+        <div class="agent-arrow" aria-hidden="true">→</div>
+        <div class="agent-node" id="agent-node-3" data-status="idle">
+          <div class="agent-node-head">
+            <span class="agent-num">3</span>
+            <span class="agent-name">Stats &amp; ML Agent</span>
+            <span class="agent-state">Ready</span>
+          </div>
+          <p class="agent-summary">5-yr bill forecast &amp; CSR scoring</p>
+        </div>
+        <div class="agent-arrow" aria-hidden="true">→</div>
+        <div class="agent-node" id="agent-node-4" data-status="idle">
+          <div class="agent-node-head">
+            <span class="agent-num">4</span>
+            <span class="agent-name">Advisor Agent</span>
+            <span class="agent-state">Ready</span>
+          </div>
+          <p class="agent-summary">Plain-English pick &amp; warnings</p>
+        </div>
+      </section>
+
+      <div id="live-activity-banner" class="live-banner hidden">
+        <span class="spinner"></span>
+        <span id="live-activity-text">Running multi-agent analysis...</span>
+      </div>
+
+      <!-- Centered Setup Cards: Step 1 + Step 2 -->
+      <section class="setup-grid" aria-label="Upload Policies and Configure Profile">
+        <!-- Step 1: Policy PDF Vault -->
+        <section class="card">
+          <div class="card-header">
+            <div class="step-badge">1</div>
+            <div>
+              <h2>Insurance PDF Vault</h2>
+              <p class="muted">Upload 2 or more policy PDFs to compare</p>
+            </div>
+          </div>
+
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload multiple insurance PDFs">
+            <input id="pdf-input" type="file" accept=".pdf,application/pdf" multiple hidden />
+            <div class="drop-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <p class="drop-title">Drop multiple policy PDFs here</p>
+            <p class="drop-hint">or <span class="link-text">browse files</span> (wordings, brochures, quotes)</p>
+          </div>
+
+          <div id="upload-status" class="upload-status hidden"></div>
+
+          <div class="vault-toolbar">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="select-all-policies" checked />
+              <span>Select all (<span id="selected-count">0</span>/<span id="total-policies-count">0</span>)</span>
+            </label>
+            <button id="refresh-policies-btn" class="btn-link" type="button">Refresh</button>
+          </div>
+
+          <div id="policy-list" class="policy-list">
+            <div class="empty-mini">Loading indexed policies...</div>
+          </div>
+        </section>
+
+        <!-- Step 2: Shopper Profile -->
+        <section class="card">
+          <div class="card-header">
+            <div class="step-badge">2</div>
+            <div>
+              <h2>Your Profile &amp; Risk</h2>
+              <p class="muted">Personalizes 5-year ML hospital cost &amp; fit</p>
+            </div>
+          </div>
+
+          <form id="profile-form" class="profile-form">
+            <div class="form-row">
+              <label for="age-input">
+                Age <strong id="age-display" class="accent-val">45 yrs</strong>
+              </label>
+              <div class="range-pair">
+                <input id="age-range" type="range" min="18" max="85" value="45" />
+                <input id="age-input" type="number" min="0" max="120" value="45" class="num-sm" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="label-between">
+                <label for="city-input">City of Residence</label>
+                <span id="city-tier-badge" class="tier-badge tier-1">Tier 1</span>
+              </div>
+              <input id="city-input" type="text" value="Delhi" placeholder="e.g., Delhi, Mumbai, Jaipur" />
+              <div class="chip-row quick-cities">
+                <button type="button" class="chip-btn" data-city="Delhi">Delhi</button>
+                <button type="button" class="chip-btn" data-city="Mumbai">Mumbai</button>
+                <button type="button" class="chip-btn" data-city="Bengaluru">Bengaluru</button>
+                <button type="button" class="chip-btn" data-city="Jaipur">Jaipur</button>
+                <button type="button" class="chip-btn" data-city="Shimla">Shimla</button>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="family-size-input">Family Size</label>
+                <input id="family-size-input" type="number" min="1" max="10" value="2" />
+              </div>
+              <div class="form-row">
+                <label for="budget-input">Annual Budget (₹)</label>
+                <input id="budget-input" type="number" min="0" step="500" value="25000" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>Pre-Existing Conditions (PEDs)</label>
+              <div class="chip-row" id="ped-chips">
+                <button type="button" class="chip-btn toggleable" data-ped="diabetes">Diabetes</button>
+                <button type="button" class="chip-btn toggleable" data-ped="hypertension">Hypertension</button>
+                <button type="button" class="chip-btn toggleable" data-ped="asthma">Asthma</button>
+                <button type="button" class="chip-btn toggleable" data-ped="thyroid">Thyroid</button>
+                <button type="button" class="chip-btn toggleable" data-ped="cardiac">Cardiac</button>
+              </div>
+              <div class="custom-ped-row">
+                <input id="custom-ped-input" type="text" placeholder="Add custom condition (Enter)" />
+                <button id="add-ped-btn" type="button" class="btn btn-secondary btn-sm">Add</button>
+              </div>
+              <div id="active-ped-tags" class="active-tags"></div>
+            </div>
+
+            <button id="compare-btn" type="submit" class="btn btn-primary btn-full">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+              <span>Compare Policies with 4 Agents</span>
+            </button>
+          </form>
+        </section>
+      </section>
+
+      <!-- Workspace Results & Q&A -->
+      <section class="workspace">
+        <!-- Welcome / Empty State -->
+        <section id="empty-state" class="card empty-hero">
+          <div class="empty-hero-icon" aria-hidden="true">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+          </div>
+          <h2>Upload &amp; Compare Insurance PDFs with 4 Specialist Agents</h2>
+          <p class="empty-hero-sub">
+            Select your uploaded policy PDFs above (or drop new ones), adjust your age, city, and pre-existing conditions, and click <strong>Compare Policies with 4 Agents</strong> to uncover hidden traps, simulate 5-year total costs, and get a plain-English winner.
+          </p>
+          <div class="empty-hero-actions">
+            <button id="hero-compare-btn" type="button" class="btn btn-primary">
+              Run Comparison on Selected PDFs
+            </button>
+            <button id="hero-upload-btn" type="button" class="btn btn-secondary">
+              Upload Insurance PDFs
+            </button>
+          </div>
+          <div class="feature-pills">
+            <span class="pill">Page-Cited Trap Detection</span>
+            <span class="pill">5-Year ML Cost Forecasting</span>
+            <span class="pill">Claim Settlement Risk Scoring</span>
+            <span class="pill">Interactive Bill Simulator</span>
+            <span class="pill">Grounded PDF Q&amp;A</span>
+          </div>
+        </section>
+
+        <!-- Results Dashboard -->
+        <div id="results-dashboard" class="results-dashboard hidden">
+          <!-- Hero Winner Card -->
+          <section class="card winner-card" id="winner-card">
+            <div class="winner-top">
+              <div>
+                <span class="winner-badge">★ Recommended Best Insurance</span>
+                <h2 id="winner-name" class="winner-name">—</h2>
+                <p id="winner-summary" class="winner-summary"></p>
+              </div>
+              <div class="winner-kpis">
+                <div class="kpi-box">
+                  <span class="kpi-label">Real 5-Yr Expected Cost</span>
+                  <strong id="winner-5yr-cost" class="kpi-value">—</strong>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-label">Claim Settlement Ratio</span>
+                  <strong id="winner-csr" class="kpi-value">—</strong>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-label">Predicted 5-Yr Hospital Bill</span>
+                  <strong id="winner-bill" class="kpi-value">—</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="winner-bullets-wrap">
+              <h3>Why the Advisor Agent recommends this policy</h3>
+              <ul id="winner-bullets" class="winner-bullets"></ul>
+            </div>
+          </section>
+
+          <!-- Cost Chart + Interactive What-If Bill Simulator -->
+          <div class="grid-2">
+            <section class="card">
+              <div class="section-head">
+                <div>
+                  <h3>5-Year Total Cost Breakdown</h3>
+                  <p class="muted">5-yr premiums + expected out-of-pocket deductions</p>
+                </div>
+              </div>
+              <div id="cost-chart" class="cost-chart"></div>
+              <div class="chart-legend">
+                <span><i class="swatch swatch-prem"></i> 5-Year Premiums</span>
+                <span><i class="swatch swatch-oop"></i> Expected OOP Deductions (Co-pay + Room + Consumables)</span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="section-head">
+                <div>
+                  <h3>What-If Hospital Bill Simulator</h3>
+                  <p class="muted">Drag to see what you pay out-of-pocket on a real claim</p>
+                </div>
+                <strong id="sim-bill-display" class="accent-val">₹3,00,000</strong>
+              </div>
+              <input id="sim-bill-range" type="range" min="50000" max="1000000" step="25000" value="300000" class="sim-slider" />
+              <div class="sim-toggles">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="sim-room-upgrade" />
+                  <span>Simulate choosing a deluxe room above policy room cap</span>
+                </label>
+              </div>
+              <div id="sim-results" class="sim-results"></div>
+            </section>
+          </div>
+
+          <!-- Side-by-Side Comparison Matrix -->
+          <section class="card">
+            <div class="section-head">
+              <div>
+                <h3>Side-by-Side Policy Trap Matrix</h3>
+                <p class="muted">Green = policyholder-friendly • Amber = moderate limit • Rose = hidden cost trap</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table id="comparison-table" class="comparison-table">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Policy</th>
+                    <th>Annual Premium</th>
+                    <th>Real 5-Yr Cost</th>
+                    <th>CSR</th>
+                    <th>Room Rent Limit</th>
+                    <th>Co-Pay</th>
+                    <th>PED Wait</th>
+                    <th>Consumables</th>
+                    <th>Disease Sub-Limits</th>
+                  </tr>
+                </thead>
+                <tbody id="comparison-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Page-Cited Evidence & Trap Explorer -->
+          <section class="card">
+            <div class="section-head">
+              <div>
+                <h3>Page-Cited Evidence &amp; Extracted Clauses</h3>
+                <p class="muted">Click any page badge to inspect the exact PDF page text</p>
+              </div>
+            </div>
+            <div id="evidence-grid" class="evidence-grid"></div>
+          </section>
+
+          <!-- What is NOT covered warnings -->
+          <section class="card warnings-card">
+            <div class="section-head">
+              <div>
+                <h3>What Is NOT Covered &amp; Key Risk Warnings</h3>
+                <p class="muted">Plain-English exclusions and fine-print cautions across compared PDFs</p>
+              </div>
+            </div>
+            <ul id="warnings-list" class="warnings-list"></ul>
+          </section>
+        </div>
+
+        <!-- Ask the Agents (Interactive Grounded Q&amp;A) -->
+        <section class="card qa-card">
+          <div class="section-head">
+            <div>
+              <h3>Ask the Agents About Your Uploaded PDFs</h3>
+              <p class="muted">Query specific clauses, waiting periods, maternity, or exclusions with page citations</p>
+            </div>
+          </div>
+
+          <div class="chip-row qa-prompts">
+            <button type="button" class="chip-btn qa-chip">Which policy has no room rent cap?</button>
+            <button type="button" class="chip-btn qa-chip">Compare pre-existing disease waiting periods</button>
+            <button type="button" class="chip-btn qa-chip">Are consumables and modern treatments covered?</button>
+            <button type="button" class="chip-btn qa-chip">What are the cataract or surgery sub-limits?</button>
+          </div>
+
+          <div id="qa-thread" class="qa-thread">
+            <div class="qa-placeholder">Ask any question about your selected insurance PDFs below.</div>
+          </div>
+
+          <form id="qa-form" class="qa-form">
+            <input id="qa-input" type="text" placeholder="e.g., Does any policy cover maternity, day care, or restoration?" required />
+            <button id="qa-submit-btn" type="submit" class="btn btn-primary">Ask</button>
+          </form>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-Over PDF Page Inspector Drawer -->
+  <div id="page-drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="page-drawer" class="page-drawer hidden" aria-label="PDF Page Inspector">
+    <div class="drawer-header">
+      <div>
+        <h3 id="drawer-title">Policy Page Inspector</h3>
+        <p id="drawer-subtitle" class="muted">Page 1</p>
+      </div>
+      <div class="drawer-actions">
+        <button id="drawer-prev-btn" type="button" class="btn btn-secondary btn-sm">← Prev</button>
+        <button id="drawer-next-btn" type="button" class="btn btn-secondary btn-sm">Next →</button>
+        <button id="drawer-close-btn" type="button" class="btn btn-ghost btn-sm" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -76,11 +76,14 @@ def map_city_to_tier(city: str) -> str:
 
 @lru_cache(maxsize=2)
 def _load_indian_cost_model(resolved_path: str) -> Any:
-    """Load the pickled LightGBM 5-year cost model, training in-memory if absent."""
+    """Load the pickled 5-year cost model, training in-memory if absent or incompatible."""
     path = Path(resolved_path)
     if path.exists():
-        with path.open("rb") as fh:
-            return pickle.load(fh)
+        try:
+            with path.open("rb") as fh:
+                return pickle.load(fh)
+        except OSError:
+            pass
     model, _ = train_indian_cost_model(output_path=None, n_samples=1000)
     return model
 

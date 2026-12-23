@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -52,17 +53,18 @@ _COPAY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _NO_COPAY_PATTERN = re.compile(
-    r"\b(?:zero|no)\s+(?:mandatory\s+)?co-?pay(?:ment)?\b",
+    r"\b(?:zero|no)\s+(?:mandatory\s+)?co-?pay(?:ment)?\b|"
+    r"co-?pay(?:ment)?[^.\n]{0,40}\bnil\b",
     re.IGNORECASE,
 )
 _PED_YEARS_PATTERN = re.compile(
-    r"(?:pre-existing\s+disease\s*\(?\s*ped\s*\)?\s+waiting\s+period|"
-    r"ped\s+waiting\s+period)[^.]{0,60}?(\d+(?:\.\d+)?)\s*-?\s*year(?:s)?\b",
+    r"(?:pre-?existing\s+diseases?\s*(?:\(\s*ped\s*\))?\s*(?:will\s+be\s+covered\s+after\s+a\s+)?"
+    r"waiting\s+period(?:\s+of)?|ped\s+waiting\s+period)[^.\n]{0,60}?(\d+(?:\.\d+)?)\s*-?\s*year(?:s)?\b",
     re.IGNORECASE,
 )
 _PED_MONTHS_PATTERN = re.compile(
-    r"(?:pre-existing\s+disease\s*\(?\s*ped\s*\)?\s+waiting\s+period|"
-    r"ped\s+waiting\s+period)[^.]{0,60}?(\d+)\s*-?\s*months?\b",
+    r"(?:pre-?existing\s+diseases?\s*(?:\(\s*ped\s*\))?\s*(?:will\s+be\s+covered\s+after\s+a\s+)?"
+    r"(?:waiting\s+period(?:\s+of)?)?|ped\s+waiting\s+period)[:\s]{0,30}(\d+)\s*-?\s*months?\b",
     re.IGNORECASE,
 )
 _ROOM_CAP_AMOUNT_PATTERN = re.compile(
@@ -71,7 +73,10 @@ _ROOM_CAP_AMOUNT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _NO_ROOM_CAP_PATTERN = re.compile(
-    r"\bno\s+room\s+rent\s+cap(?:ping)?\b",
+    r"\bno\s+room\s+rent\s+cap(?:ping)?\b|"
+    r"\bwe\s+don[’']?t\s+limit\s+your\s+choice\b|"
+    r"\bno\s+capping\s+on\s+room\s+rent\b|"
+    r"\broom\s+rent[^.\n]{0,40}\b(?:at\s+actuals|no\s+limit|any\s+room)\b",
     re.IGNORECASE,
 )
 _ROOM_CATEGORY_PATTERN = re.compile(
@@ -83,6 +88,10 @@ _CATARACT_SUBLIMIT_PATTERN = re.compile(
     r"((?:₹|Rs\.?|INR)\s*[\d,]+(?:\.\d+)?(?:\s+per\s+eye)?)",
     re.IGNORECASE,
 )
+_CATARACT_MONOFOCAL_PATTERN = re.compile(
+    r"cataract[^.\n]{0,120}(?:mono-?focal\s+lens|intraocular\s+lens\s+up\s+to)",
+    re.IGNORECASE,
+)
 _NO_CATARACT_SUBLIMIT_PATTERN = re.compile(
     r"(?:cataract\s+sub-?limit\s+no\s+sub-?limit|no\s+sub-?limit\s+applies\s+to\s+cataract)",
     re.IGNORECASE,
@@ -91,12 +100,14 @@ _CONSUMABLES_INCLUDED_PATTERN = re.compile(
     r"consumables?\s+(?:coverage\s+)?included\b|"
     r"consumables?\s+covered\b|"
     r"irdi?ai\s+list\s+i[^.]{0,80}fully\s+covered|"
-    r"consumables?\s+are\s+(?:fully\s+)?covered",
+    r"consumables?\s+are\s+(?:fully\s+)?covered|"
+    r"allowable\s+consumables",
     re.IGNORECASE,
 )
 _CONSUMABLES_EXCLUDED_PATTERN = re.compile(
     r"consumables?\s+(?:coverage\s+)?excluded\b|"
     r"consumables?\s+(?:are\s+)?(?:strictly\s+)?not\s+(?:payable|covered)|"
+    r"do\s+not\s+include\s+cost\s+of\s+pharmacy\s+and\s+consumables|"
     r"non-?medical\s+(?:items|consumables)[^.]{0,80}(?:not\s+payable|excluded)",
     re.IGNORECASE,
 )
@@ -187,6 +198,9 @@ class PolicyComparisonAgent:
         for clause in clauses:
             match = _ROOM_CATEGORY_PATTERN.search(clause.text)
             if match:
+                prefix = clause.text[max(0, match.start() - 25) : match.start()].lower()
+                if "daily cash for" in prefix:
+                    continue
                 category = " ".join(match.group(1).split())
                 # Preserve capitalization cleanly while matching source text.
                 normalized = category[0].upper() + category[1:]
@@ -272,6 +286,16 @@ class PolicyComparisonAgent:
                         f"Disease sub-limit: {policy_name} (Page {clause.page_number})"
                         f' — "{snippet}"'
                     )
+                continue
+
+            monofocal = _CATARACT_MONOFOCAL_PATTERN.search(clause.text)
+            if monofocal and not any(existing.startswith("Cataract:") for existing in sublimits):
+                snippet = _format_snippet(clause.text, monofocal.start(), monofocal.end())
+                sublimits.append("Cataract: Mono-focal lens limit")
+                citations.append(
+                    f"Disease sub-limit: {policy_name} (Page {clause.page_number})"
+                    f' — "{snippet}"'
+                )
 
         if not sublimits:
             return [NOT_SPECIFIED], []
@@ -297,14 +321,23 @@ class PolicyComparisonAgent:
                 return False, citation
         return NOT_SPECIFIED, None
 
+    def _all_policy_chunks(self, policy_name: str) -> list[RetrievedClause]:
+        """Return all indexed chunks for `policy_name` if the vector store supports it."""
+        getter = getattr(self.vector_store, "get_policy_chunks", None)
+        if callable(getter):
+            return list(getter(policy_name))
+        return []
+
     def analyze_policy(self, policy_name: str) -> PolicyTrapReport:
         """Query ChromaDB for `policy_name` and build a grounded `PolicyTrapReport`."""
         clauses_by_topic = {
             topic_key: self._query_topic(policy_name, topic_key)
             for topic_key in _TRAP_QUERIES
         }
-        # Deduplicate a fallback pool of all retrieved chunks for that policy so rules mentioned
-        # in the benefit schedule table on page 1 aren't missed if ranked slightly lower.
+        all_chunks = self._all_policy_chunks(policy_name)
+        early_chunks = [c for c in all_chunks if c.page_number <= 3]
+
+        # Order: semantic topic hits -> early benefit schedule pages (1-3) -> remaining policy pages.
         seen_ids: set[str] = set()
         pool: list[RetrievedClause] = []
         for topic_clauses in clauses_by_topic.values():
@@ -312,10 +345,16 @@ class PolicyComparisonAgent:
                 if clause.chunk_id not in seen_ids:
                     seen_ids.add(clause.chunk_id)
                     pool.append(clause)
+        for clause in early_chunks + all_chunks:
+            if clause.chunk_id not in seen_ids:
+                seen_ids.add(clause.chunk_id)
+                pool.append(clause)
 
         def ordered(topic_key: str) -> list[RetrievedClause]:
             primary = clauses_by_topic[topic_key]
             primary_ids = {c.chunk_id for c in primary}
+            # Put early summary schedule pages ahead of general semantic hits from deep pages
+            # only after primary semantic matches, so Page 1-3 tables are always checked.
             return primary + [c for c in pool if c.chunk_id not in primary_ids]
 
         citations: list[str] = []
@@ -366,6 +405,47 @@ class PolicyComparisonAgent:
             citations_with_page_numbers=citations,
         )
 
+    def _call_gemini(
+        self,
+        prompt: str,
+        resolved_key: str,
+        model_name: str | None = None,
+        json_mode: bool = True,
+    ) -> str:
+        """Call Gemini generateContent with resilient model fallback."""
+        configured = (model_name or os.getenv("MODEL_NAME", "gemini-2.5-flash")).strip()
+        candidates = list(dict.fromkeys([configured, "gemini-2.5-flash", "gemini-2.0-flash"]))
+        gen_config: dict[str, Any] = {"temperature": 0.0}
+        if json_mode:
+            gen_config["responseMimeType"] = "application/json"
+
+        last_exc: Exception | None = None
+        for candidate in candidates:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{candidate}:generateContent?key={resolved_key}"
+            )
+            try:
+                resp = httpx.post(
+                    url,
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": gen_config,
+                    },
+                    timeout=40.0,
+                )
+                if resp.status_code == 404:
+                    continue
+                resp.raise_for_status()
+                payload: dict[str, Any] = resp.json()
+                return str(payload["candidates"][0]["content"]["parts"][0]["text"])
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                continue
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("No Gemini model candidate succeeded.")
+
     def analyze_policy_with_gemini(
         self,
         policy_name: str,
@@ -375,12 +455,22 @@ class PolicyComparisonAgent:
         """Extract a `PolicyTrapReport` using Gemini API grounded strictly in ChromaDB chunks."""
         load_dotenv()
         resolved_key = api_key or os.getenv("GEMINI_API_KEY", "").strip()
-        if not resolved_key:
+        if not resolved_key or resolved_key == "your_gemini_api_key_here":
             raise ValueError("GEMINI_API_KEY is required for Gemini policy extraction.")
-        resolved_model = model_name or os.getenv("MODEL_NAME", "gemini-3.5-flash-lite").strip()
 
         seen_chunks: set[tuple[int, str]] = set()
         evidence_lines: list[str] = []
+
+        # Include Pages 1-3 (Customer Information Sheet / Benefit Schedule) first
+        for clause in self._all_policy_chunks(policy_name):
+            if clause.page_number <= 3:
+                key = (clause.page_number, clause.chunk_id)
+                if key not in seen_chunks and len(evidence_lines) < 12:
+                    seen_chunks.add(key)
+                    evidence_lines.append(
+                        f"[Topic: summary_schedule | Page {clause.page_number}] {clause.text}"
+                    )
+
         for topic, topic_query in _TRAP_QUERIES.items():
             clauses = self.vector_store.query_by_policy_and_topic(
                 policy_name=policy_name,
@@ -417,24 +507,12 @@ class PolicyComparisonAgent:
             "Excerpts:\n" + "\n\n".join(evidence_lines)
         )
 
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{resolved_model}:generateContent?key={resolved_key}"
+        raw_text = self._call_gemini(
+            prompt=prompt,
+            resolved_key=resolved_key,
+            model_name=model_name,
+            json_mode=True,
         )
-        resp = httpx.post(
-            url,
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "temperature": 0.0,
-                    "responseMimeType": "application/json",
-                },
-            },
-            timeout=45.0,
-        )
-        resp.raise_for_status()
-        payload: dict[str, Any] = resp.json()
-        raw_text = payload["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(raw_text)
         if isinstance(parsed, list) and parsed:
             parsed = parsed[0]
@@ -445,12 +523,126 @@ class PolicyComparisonAgent:
         self,
         policy_names: list[str] | None = None,
         use_llm: bool = False,
+        fallback_to_regex: bool = True,
     ) -> list[PolicyTrapReport]:
         """Extract `PolicyTrapReport` entries for each requested (or indexed) policy."""
         targets = policy_names if policy_names is not None else self.vector_store.list_policy_names()
+        if not use_llm:
+            return [self.analyze_policy(name) for name in targets]
+
+        reports: list[PolicyTrapReport] = []
+        for name in targets:
+            try:
+                reports.append(self.analyze_policy_with_gemini(name))
+            except Exception as exc:
+                if not fallback_to_regex:
+                    raise
+                logging.getLogger(__name__).warning(
+                    "Gemini extraction failed for %s (%s); falling back to offline extractor.",
+                    name,
+                    exc,
+                )
+                reports.append(self.analyze_policy(name))
+        return reports
+
+    def answer_question(
+        self,
+        question: str,
+        policy_names: list[str] | None = None,
+        use_llm: bool = False,
+        top_k_per_policy: int = 3,
+    ) -> dict[str, Any]:
+        """Answer a user question grounded in the selected indexed policies."""
+        targets = policy_names if policy_names is not None else self.vector_store.list_policy_names()
+        if not targets:
+            return {
+                "question": question,
+                "answer": "No insurance policy PDFs are currently indexed. Upload PDFs first.",
+                "mode": "offline",
+                "citations": [],
+            }
+
+        citations: list[dict[str, Any]] = []
+        evidence_blocks: list[str] = []
+        for policy_name in targets:
+            matches = self.vector_store.query_by_policy_and_topic(
+                topic=question,
+                policy_name=policy_name,
+                top_k=top_k_per_policy,
+            )
+            for clause in matches:
+                citations.append(
+                    {
+                        "policy_name": policy_name,
+                        "page_number": clause.page_number,
+                        "score": clause.score,
+                        "excerpt": clause.text,
+                    }
+                )
+                evidence_blocks.append(
+                    f"[{policy_name} | Page {clause.page_number}] {clause.text}"
+                )
+
+        if not citations:
+            return {
+                "question": question,
+                "answer": "I could not find relevant clauses in the selected policy documents.",
+                "mode": "offline",
+                "citations": [],
+            }
+
         if use_llm:
-            return [self.analyze_policy_with_gemini(name) for name in targets]
-        return [self.analyze_policy(name) for name in targets]
+            load_dotenv()
+            resolved_key = os.getenv("GEMINI_API_KEY", "").strip()
+            if resolved_key and resolved_key != "your_gemini_api_key_here":
+                try:
+                    qa_prompt = (
+                        "You are an insurance policy advisor comparing uploaded PDFs. "
+                        "Answer the user's question concisely and clearly using ONLY the "
+                        "policy excerpts provided below. Cite policy names and page numbers "
+                        "like (PolicyName, Page N). If a policy does not specify an answer, "
+                        "state that clearly.\n\n"
+                        f"Question: {question}\n\n"
+                        "Excerpts:\n" + "\n\n".join(evidence_blocks)
+                    )
+                    llm_answer = self._call_gemini(
+                        prompt=qa_prompt,
+                        resolved_key=resolved_key,
+                        json_mode=False,
+                    )
+                    return {
+                        "question": question,
+                        "answer": llm_answer.strip(),
+                        "mode": "gemini",
+                        "citations": citations,
+                    }
+                except (httpx.HTTPError, KeyError, IndexError, ValueError, RuntimeError) as exc:
+                    logging.getLogger(__name__).warning(
+                        "Gemini Q&A failed (%s); falling back to offline synthesis.",
+                        exc,
+                    )
+
+        # Deterministic offline comparative synthesis
+        by_policy: dict[str, list[dict[str, Any]]] = {}
+        for item in citations:
+            by_policy.setdefault(item["policy_name"], []).append(item)
+
+        lines = [f"Grounded findings across {len(by_policy)} policy document(s):"]
+        for policy_name, items in by_policy.items():
+            best = items[0]
+            snippet = " ".join(best["excerpt"].split())
+            if len(snippet) > 220:
+                snippet = snippet[:217].rstrip() + "..."
+            lines.append(
+                f"• {policy_name} (Page {best['page_number']}): \"{snippet}\""
+            )
+
+        return {
+            "question": question,
+            "answer": "\n".join(lines),
+            "mode": "offline",
+            "citations": citations,
+        }
 
 
 class ComparisonAgent:

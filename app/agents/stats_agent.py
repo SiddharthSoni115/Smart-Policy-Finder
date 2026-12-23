@@ -80,6 +80,8 @@ class StatsAgent:
         self,
         profile: UserProfile,
         trap_reports: list[PolicyTrapReport],
+        premium_overrides: dict[str, float] | None = None,
+        csr_overrides: dict[str, float] | None = None,
     ) -> list[PolicyCostRanking]:
         """Rank policies from lowest to highest Real 5-Year Expected Cost."""
         peds = profile.pre_existing_conditions or profile.chronic_conditions
@@ -89,14 +91,17 @@ class StatsAgent:
             pre_existing_conditions=peds,
         )
         hosp_prob = estimate_hospitalization_probability(profile)
+        resolved_premium_overrides = premium_overrides or {}
+        resolved_csr_overrides = csr_overrides or {}
 
         scored: list[PolicyCostRanking] = []
         for report in trap_reports:
-            annual_premium = (
-                float(report.annual_premium)
-                if isinstance(report.annual_premium, (int, float))
-                else float(profile.annual_budget)
-            )
+            if report.policy_name in resolved_premium_overrides:
+                annual_premium = max(0.0, float(resolved_premium_overrides[report.policy_name]))
+            elif isinstance(report.annual_premium, (int, float)):
+                annual_premium = float(report.annual_premium)
+            else:
+                annual_premium = float(profile.annual_budget)
             copay_rate = (
                 float(report.copay_percent) / 100.0
                 if isinstance(report.copay_percent, (int, float))
@@ -123,7 +128,11 @@ class StatsAgent:
                 2,
             )
 
-            csr = get_claim_settlement_ratio(report.policy_name)
+            if report.policy_name in resolved_csr_overrides:
+                raw_csr = float(resolved_csr_overrides[report.policy_name])
+                csr = round(max(0.0, min(1.0, raw_csr / 100.0 if raw_csr > 1.0 else raw_csr)), 4)
+            else:
+                csr = get_claim_settlement_ratio(report.policy_name)
             risk_score = round(max(0.0, min(1.0, 1.0 - csr)), 4)
 
             scored.append(
