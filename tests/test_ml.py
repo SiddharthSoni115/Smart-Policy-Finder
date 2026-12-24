@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from app.agents.stats_agent import get_claim_settlement_ratio
 from app.api.schemas import PolicyPlan, UserProfile
 from app.ml.predictor import CostPredictor, map_city_to_tier, predict_5yr_bill
 from app.ml.train_cost_model import (
@@ -15,7 +16,9 @@ from app.ml.train_cost_model import (
     INDIAN_TARGET_COLUMN,
     generate_indian_medical_cost_dataset,
     generate_synthetic_training_data,
+    load_real_medical_cost_csv,
     train_indian_cost_model,
+    train_indian_cost_model_from_csv,
     train_model,
 )
 
@@ -150,6 +153,82 @@ class TestMlCostModel(unittest.TestCase):
         )
         self.assertGreater(low_risk_bill, 0.0)
         self.assertGreater(high_risk_bill, low_risk_bill)
+
+    def test_train_from_real_csv_kaggle_and_indian_schemas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+
+            # 1. Kaggle insurance.csv format (age, sex, bmi, children, smoker, region, charges)
+            kaggle_rows = []
+            for i in range(60):
+                age = 22 + (i % 40)
+                smoker = "yes" if i % 3 == 0 else "no"
+                bmi = 32.5 if i % 2 == 0 else 23.5
+                children = i % 3
+                region = ["northeast", "southeast", "southwest", "northwest"][i % 4]
+                charges = 3000.0 + age * 140.0 + (18000.0 if smoker == "yes" else 0.0) + bmi * 90.0
+                kaggle_rows.append(
+                    {
+                        "age": age,
+                        "sex": "male" if i % 2 == 0 else "female",
+                        "bmi": bmi,
+                        "children": children,
+                        "smoker": smoker,
+                        "region": region,
+                        "charges": charges,
+                    }
+                )
+            kaggle_csv = tmp / "insurance.csv"
+            pd.DataFrame(kaggle_rows).to_csv(kaggle_csv, index=False)
+
+            mapped = load_real_medical_cost_csv(kaggle_csv)
+            self.assertEqual(len(mapped), 60)
+            self.assertEqual(list(mapped.columns), [*INDIAN_FEATURE_COLUMNS, INDIAN_TARGET_COLUMN])
+
+            k_model_path = tmp / "kaggle_model.pkl"
+            _, k_metrics = train_indian_cost_model_from_csv(
+                kaggle_csv,
+                output_path=k_model_path,
+                tune=False,
+            )
+            self.assertTrue(k_model_path.exists())
+            self.assertGreater(k_metrics["r2"], 0.70)
+
+            # 2. Indian claims CSV format
+            indian_rows = []
+            for i in range(60):
+                age = 25 + (i % 45)
+                city = ["Mumbai", "Jaipur", "Shimla"][i % 3]
+                peds = "diabetes, cardiac" if i % 2 == 0 else "none"
+                bill = 50000.0 + age * 2200.0 + (140000.0 if peds != "none" else 0.0)
+                indian_rows.append(
+                    {
+                        "age": age,
+                        "city": city,
+                        "pre_existing_conditions": peds,
+                        "family_size": 1 + (i % 3),
+                        "expected_5yr_hospital_bill_inr": bill,
+                    }
+                )
+            indian_csv = tmp / "indian_claims.csv"
+            pd.DataFrame(indian_rows).to_csv(indian_csv, index=False)
+
+            i_model_path = tmp / "indian_real.pkl"
+            _, i_metrics = train_indian_cost_model_from_csv(
+                indian_csv,
+                output_path=i_model_path,
+                tune=False,
+            )
+            self.assertTrue(i_model_path.exists())
+            self.assertGreater(i_metrics["r2"], 0.80)
+
+    def test_irdai_csr_lookup_for_real_insurers(self) -> None:
+        self.assertAlmostEqual(get_claim_settlement_ratio("optima_secure_policywordings-2"), 0.9916)
+        self.assertAlmostEqual(get_claim_settlement_ratio("ReAssure-2.0-Policy-Wording"), 0.9202)
+        self.assertAlmostEqual(
+            get_claim_settlement_ratio("star-comprehensive-policy-clause-new-1"), 0.9921
+        )
+        self.assertAlmostEqual(get_claim_settlement_ratio("Policy_A_BudgetCare"), 0.84)
 
 
 if __name__ == "__main__":

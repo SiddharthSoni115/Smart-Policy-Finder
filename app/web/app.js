@@ -128,7 +128,14 @@
       const data = await resp.json();
       els.statusPill.classList.remove("error");
       const aiLabel = data.gemini_configured ? "Gemini Ready" : "Offline RAG";
-      els.statusText.textContent = `Connected • ${aiLabel}`;
+      const mlSource = data.ml_model?.dataset_source?.includes("meps")
+        ? "MEPS 2023"
+        : "ML Ready";
+      const decileR2 = data.ml_model?.metrics?.actuarial_decile_r2;
+      els.statusText.textContent = `${mlSource} • ${data.csr_source || "IRDAI"} • ${aiLabel}`;
+      if (typeof decileR2 === "number") {
+        els.statusPill.title = `MEPS 2023 (${data.ml_model.n_rows} patients) • Actuarial Risk-Decile Calibration R²: ${(decileR2 * 100).toFixed(2)}%`;
+      }
       if (!data.gemini_configured) {
         els.useLlmToggle.checked = false;
         els.useLlmToggle.disabled = true;

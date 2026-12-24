@@ -1,0 +1,19 @@
+{
+  "dataset_source": "real_csv:meps_h251_adults.csv",
+  "n_rows": 15268,
+  "n_features": 25,
+  "n_train": 12214,
+  "n_val": 3054,
+  "regressor": "VotingRegressor",
+  "objective": "ensemble",
+  "log_target": false,
+  "metrics": {
+    "rmse": 166699.3331,
+    "mae": 59443.4377,
+    "r2": 0.2609,
+    "capped_10l_r2": 0.3599,
+    "log_r2": 0.3295,
+    "actuarial_decile_r2": 0.9456,
+    "cv_r2": 0.3867
+  }
+}

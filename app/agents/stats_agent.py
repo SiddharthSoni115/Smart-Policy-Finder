@@ -1,6 +1,9 @@
 """Stats agent: computes actuarial exposure, 5-year expected cost, and reliability risk."""
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from app.api.schemas import (
     CostPrediction,
@@ -10,6 +13,8 @@ from app.api.schemas import (
     UserProfile,
 )
 from app.ml.predictor import CostPredictor, predict_5yr_bill
+
+DEFAULT_IRDAI_CSR_PATH = Path(__file__).resolve().parents[2] / "data" / "irdai_csr.json"
 
 CLAIM_SETTLEMENT_RATIOS: dict[str, float] = {
     "Policy_A_BudgetCare": 0.84,
@@ -23,12 +28,37 @@ CLAIM_SETTLEMENT_RATIOS: dict[str, float] = {
 DEFAULT_CLAIM_SETTLEMENT_RATIO = 0.90
 
 
+@lru_cache(maxsize=2)
+def _load_irdai_csr_aliases(path_str: str) -> list[tuple[str, float]]:
+    """Load `(alias_lower, csr)` pairs from `data/irdai_csr.json`."""
+    path = Path(path_str)
+    if not path.exists():
+        return []
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    insurers = payload.get("insurers") or {}
+    pairs: list[tuple[str, float]] = []
+    for entry in insurers.values():
+        csr = float(entry["csr"])
+        for alias in entry.get("aliases") or []:
+            clean = str(alias).strip().lower()
+            if clean:
+                pairs.append((clean, csr))
+    # Match longest alias first for precision.
+    pairs.sort(key=lambda item: len(item[0]), reverse=True)
+    return pairs
+
+
 def get_claim_settlement_ratio(policy_name: str) -> float:
-    """Return the Claim Settlement Ratio (CSR) for a policy name."""
+    """Return the Claim Settlement Ratio (CSR) for a policy or insurer name."""
     if policy_name in CLAIM_SETTLEMENT_RATIOS:
         return CLAIM_SETTLEMENT_RATIOS[policy_name]
     for prefix, ratio in CLAIM_SETTLEMENT_RATIOS.items():
         if policy_name.startswith(prefix):
+            return ratio
+
+    lower_name = policy_name.lower()
+    for alias, ratio in _load_irdai_csr_aliases(str(DEFAULT_IRDAI_CSR_PATH)):
+        if alias in lower_name:
             return ratio
     return DEFAULT_CLAIM_SETTLEMENT_RATIO
 

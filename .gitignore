@@ -26,3 +26,4 @@ htmlcov/
 data/policies/*.pdf
 !data/policies/.gitkeep
 data/chroma_db/
+data/meps/

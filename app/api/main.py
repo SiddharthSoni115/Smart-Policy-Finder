@@ -176,10 +176,19 @@ def create_app(
         load_dotenv()
         key = os.getenv("GEMINI_API_KEY", "").strip()
         has_gemini = bool(key and key != "your_gemini_api_key_here")
+        meta_path = Path(__file__).resolve().parents[1] / "ml" / "model_metadata.json"
+        model_meta: dict[str, Any] = {}
+        if meta_path.exists():
+            try:
+                model_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except ValueError:
+                model_meta = {}
         return {
             **health_check(),
             "gemini_configured": has_gemini,
             "model_name": os.getenv("MODEL_NAME", "gemini-2.5-flash").strip(),
+            "ml_model": model_meta,
+            "csr_source": "IRDAI FY 2023-24",
         }
 
     @api.get("/policies")

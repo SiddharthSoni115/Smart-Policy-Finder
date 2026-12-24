@@ -1,0 +1,30 @@
+{
+  "source": "IRDAI Annual Report / Regulatory Disclosures FY 2023-24 (Claims settled within 3 months)",
+  "insurers": {
+    "hdfc_ergo": {
+      "insurer_name": "HDFC ERGO General Insurance",
+      "csr": 0.9916,
+      "aliases": ["hdfc", "optima", "optima_secure", "ergo"]
+    },
+    "star_health": {
+      "insurer_name": "Star Health and Allied Insurance",
+      "csr": 0.9921,
+      "aliases": ["star", "star-comprehensive", "star_health"]
+    },
+    "icici_lombard": {
+      "insurer_name": "ICICI Lombard General Insurance",
+      "csr": 0.9716,
+      "aliases": ["icici", "lombard", "elevate"]
+    },
+    "care_health": {
+      "insurer_name": "Care Health Insurance",
+      "csr": 0.9277,
+      "aliases": ["care", "care_supreme", "care_health"]
+    },
+    "niva_bupa": {
+      "insurer_name": "Niva Bupa Health Insurance",
+      "csr": 0.9202,
+      "aliases": ["niva", "bupa", "reassure", "reassure-2.0"]
+    }
+  }
+}

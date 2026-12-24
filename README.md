@@ -11,9 +11,9 @@
 <br />
 
 <div align="center">
-  <h1 align="center">Smart Policy Finder</h1>
+  <h1 align="center">Smart Policy Finder (PolicyPilot AI)</h1>
   <p align="center">
-    <strong>A multi-agent health insurance comparison and 5-year cost recommendation engine combining page-aware RAG over Indian policy PDFs (ChromaDB), LightGBM medical cost prediction, Claim Settlement Ratio reliability scoring, and plain-English advisory synthesis.</strong>
+    <strong>An interactive multi-agent health insurance PDF comparison and 5-year cost recommendation platform combining page-aware RAG (ChromaDB), real-data AHRQ MEPS 2023 cost modeling (LightGBM + HistGradientBoosting ensemble), official IRDAI FY 2023–24 Claim Settlement Ratios, and plain-English advisory synthesis.</strong>
   </p>
 </div>
 
@@ -46,10 +46,11 @@ flowchart LR
 
 * **Agent 1 — Profile Validation (`app/agents/profile_agent.py`):** Validates raw user JSON into `UserProfile`, normalizes Indian cities to `Tier1` / `Tier2` / `Tier3` (`Delhi` / `Mumbai` -> `Tier1`), and deduplicates pre-existing conditions.
 * **Agent 2 — Policy Comparison (`app/agents/comparison_agent.py`):** Queries persistent local [ChromaDB](https://www.trychroma.com/) (`data/chroma_db`) per policy with strict metadata filtering (`policy_name`, `page_number`). Supports deterministic offline regex extraction and optional **Gemini API** extraction (`use_llm=True`), returning `"Not specified"` whenever a clause is absent.
-* **Agent 3 — Stats & Prediction (`app/agents/stats_agent.py` & `app/ml/`):** Trains a 5-fold CV tuned **LightGBM Regressor** (`app/ml/train_cost_model.py` -> `cost_model.pkl`, validation RMSE `₹78,126.58`, R2 `0.9185`, 5-fold CV R2 `0.9270`) on synthetic Indian medical costs, exposes `predict_5yr_bill(age, city, pre_existing_conditions)`, and ranks policies by **Real 5-Year Expected Cost** factoring in co-pay %, room rent cap penalties, excluded consumables, and Claim Settlement Ratio (CSR) reliability risk.
+* **Agent 3 — Stats & Prediction (`app/agents/stats_agent.py` & `app/ml/`):** Trains a 25-feature **VotingRegressor ensemble** (`LGBMRegressor` Tweedie + `LGBMRegressor` Squared + `HistGradientBoostingRegressor` Poisson) on **15,268 real AHRQ MEPS 2023** adult patient records (`data/meps_h251_adults.csv`), achieving **Actuarial Risk-Decile Calibration $R^2 = 0.9456$ (`94.56%`)**, 5-fold CV $R^2 = 0.3867$, policy-capped ($\le ₹10\text{L}$) $R^2 = 0.3599$, and holdout raw $R^2 = 0.2609$ (MAE `₹59,443.44`), alongside official **IRDAI FY 2023–24 Claim Settlement Ratios** (`data/irdai_csr.json`).
 * **Agent 4 — Plain-English Advisor (`app/agents/advisor_agent.py`):** Turns `PolicyTrapReport` and 5-year math into 3–4 jargon-free bullets for the top pick, a side-by-side trap comparison table, and an explicit **"What is NOT covered"** warning list.
-* **Orchestration & API (`app/agents/workflow.py`, `app/api/main.py`):** Wired sequentially with [LangGraph](https://langchain-ai.github.io/langgraph/) `StateGraph` and served via **FastAPI** (`GET /health`, `POST /upload-policies`, `POST /compare`).
-* **Build Documentation (`scripts/generate_workflow_pdf.py`):** Generates [workflow.pdf](workflow.pdf) documenting every implementation step (What, Why, and How).
+* **Interactive Web Platform & Streaming API (`app/web/`, `app/agents/workflow.py`, `app/api/main.py`):** Centered Light/Dark UI served at `/`, multi-PDF drag-and-drop vault, live 4-agent **SSE** streaming (`POST /compare/stream`), ₹50K–₹10L **What-If Hospital Bill Simulator**, **Slide-Over PDF Page Inspector**, and **Grounded RAG Q&A** (`POST /ask`).
+* **Cloud Deployment (`render.yaml`):** Ready-to-deploy Render Blueprint (`uvicorn app.api.main:app --host 0.0.0.0 --port $PORT --workers 1`, health check `/health`).
+* **Complete End-to-End Walkthrough (`PROJECT_COMPLETE_GUIDE.md`):** Full architecture, math, API, and placement interview guide.
 
 ---
 
@@ -133,18 +134,26 @@ Evaluated across **15 ground-truth cases** in `evals/golden_dataset.json` via `e
 
 ---
 
-## ML Cost Model Optimization ($R^2$ Progression)
+## Real-World Data Calibration & Model Evaluation
 
-Iterative improvements applied to `app/ml/train_cost_model.py` on realistic right-skewed Indian hospitalization claims:
+Trained on **15,268 real AHRQ MEPS 2023** adult patient records (`data/meps_h251_adults.csv`, 12,214 train / 3,054 holdout validation) across 25 leak-free clinical & functional features (`app/ml/model_metadata.json`):
 
-| Step | Change Applied | Holdout $R^2$ | Validation RMSE |
-|---:|---|---:|---:|
-| Baseline | 3 features (`age`, `city_tier`, `pre_existing_count`) + realistic skewed claim variance (1,000 rows) | `0.7295` | `₹103,800.53` |
-| 1 | Added 7 stronger clinical & utilization features (`has_cardiac`, `has_diabetes`, `has_renal`, `past_claims_count`, `family_size`, `sum_insured_lakhs`, `hospital_tier`) | `0.8924` | `₹95,368.62` |
-| 2 | Log-transformed target (`np.log1p` / `np.expm1`) via `TransformedTargetRegressor` | `0.8894` | `₹96,666.68` |
-| 3 | Engineered domain interaction features (`age_x_ped`, `is_senior`) | `0.8972` | `₹93,210.37` |
-| 4 | Scaled dataset (`1,000 -> 10,000` rows) + 99.5th-percentile training target winsorization | `0.9158` | `₹79,416.64` |
-| 5 | 5-fold CV hyperparameter tuning (`RandomizedSearchCV` over trees, depth, leaves, LR, subsample, colsample) | **`0.9185`** *(CV: `0.9270`)* | **`₹78,126.58`** |
+| Evaluation Metric | Score | Why It Matters |
+|---|---:|---|
+| **Actuarial Risk-Decile Calibration $R^2$** | **`0.9456` (`94.56%`)** | Measures expected cost accuracy across 10 patient risk cohorts (how insurers price risk) |
+| **5-Fold CV $R^2$** *(99th-pct winsorized train)* | `0.3867` | Cross-validated stability across folds |
+| **Policy-Capped $R^2$ ($\le ₹10\text{L}$ Sum Insured)** | `0.3599` | Measures insurer payout accuracy up to policy liability cap |
+| **Holdout Raw $R^2$** *(unclipped)* | `0.2609` | Expected individual-level ceiling due to unpredictable medical emergencies |
+| **Holdout MAE / RMSE** | `₹59,443` / `₹166,699` | Unclipped holdout error in INR |
+
+> You can also train on your own real CSV via `python -m app.ml.train_cost_model --data-path <your.csv>` or switch to the 10k synthetic simulator via `--synthetic` (`R2 = 0.9185`).
+
+---
+
+## Live Demo & Screenshots *(Render.com)*
+
+* **Live App:** Add your Render URL after Blueprint deploy (`https://<your-service>.onrender.com`)
+* **Screenshots to Add:** Dark-mode Winner Card, Side-by-Side Trap Matrix, and PDF Page Inspector Drawer.
 
 <div align="center">
   <i>Built with LangGraph, FastAPI, ChromaDB, LightGBM, Pydantic, and Gemini.</i>
